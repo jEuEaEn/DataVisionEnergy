@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import {
   Activity, ArrowDownToLine, ArrowRight, Bot, Check, Clock3, FileSpreadsheet,
@@ -6,19 +8,57 @@ import {
 } from 'lucide-react'
 import { BarChart, ComparisonChart, PieChart } from '../components/charts'
 import { Badge, Button, Card, Input, Select, StatCard, Table } from '../components'
+import { getDataSummary, importCsv } from '../services/data'
+import type { DataSummary, UploadPreview } from '../services/data'
 
 export function ImportData() {
+  const navigate = useNavigate()
   const [fileName, setFileName] = useState('')
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [preview, setPreview] = useState<UploadPreview | null>(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  async function uploadFile() {
+    if (!selectedFile) return
+    setLoading(true)
+    setError('')
+    try {
+      const result = await importCsv(selectedFile)
+      setPreview(result)
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : 'No se pudo importar el archivo.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
   return (
     <>
       <PageIntro eyebrow="Ingesta de datos" title="Importar datos" description="Carga datos de consumo para mantener tus análisis actualizados." />
       <div className="grid grid-2">
         <Card title="Subir archivo" subtitle="Compatible con CSV y Excel">
           <label className="upload-zone">
-            <input type="file" accept=".csv,.xlsx,.xls" hidden onChange={(event) => setFileName(event.target.files?.[0]?.name ?? '')} />
+            <input type="file" accept=".csv" hidden onChange={(event) => {
+              const file = event.target.files?.[0] ?? null
+              setSelectedFile(file)
+              setFileName(file?.name ?? '')
+              setPreview(null)
+              setError('')
+            }} />
             <span><Upload size={27} /><strong>{fileName || 'Arrastra tu archivo aquí'}</strong><span>o haz clic para seleccionar · CSV, XLSX (máx. 25 MB)</span></span>
           </label>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}><Button disabled={!fileName}><ArrowRight size={15} /> Continuar</Button></div>
+          {error && <span className="error-text" role="alert">{error}</span>}
+          {preview && (
+            <div className="notice" style={{ marginTop: 16 }}>
+              <ShieldCheck size={17} color="#21b77a" />
+              <span>{preview.valid_count} válidos · {preview.invalid_count} inválidos · {preview.duplicate_rows} duplicados</span>
+            </div>
+          )}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+            <Button variant="secondary" disabled={!selectedFile} loading={loading} onClick={uploadFile}><Upload size={15} /> Validar</Button>
+            <Button disabled={!preview} onClick={() => navigate('/processing')}><ArrowRight size={15} /> Continuar</Button>
+          </div>
         </Card>
         <Card title="Conectar una fuente" subtitle="Importa datos automáticamente">
           <div className="setting-row"><div><strong>Medidores inteligentes</strong><span className="muted text-small">Conexión vía API segura</span></div><Button variant="secondary" size="sm">Conectar</Button></div>
@@ -40,14 +80,27 @@ export function ImportData() {
 }
 
 export function Processing() {
+  const [summary, setSummary] = useState<DataSummary | null>(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    getDataSummary()
+      .then(setSummary)
+      .catch((summaryError) => setError(summaryError instanceof Error ? summaryError.message : 'No se pudo cargar el resumen.'))
+  }, [])
+
+  const recordCount = summary?.record_count ?? 0
+  const quality = summary && recordCount > 0 ? '100%' : 'Sin datos'
+
   return (
     <>
       <PageIntro eyebrow="Calidad de datos" title="Procesamiento" description="Supervisa la preparación y validación de tus datos energéticos." action={<Button><Play size={15} /> Ejecutar procesamiento</Button>} />
+      {error && <div className="notice" style={{ marginBottom: 18 }}><span role="alert">{error}</span></div>}
       <div className="grid grid-4">
-        <StatCard label="Registros procesados" value="18,426" change="Últimos 30 días" icon={Activity} tone="blue" />
-        <StatCard label="Calidad de datos" value="98.6%" change="+1.4% este mes" icon={ShieldCheck} tone="green" />
-        <StatCard label="En cola" value="3 archivos" change="Listos para procesar" icon={Clock3} tone="amber" />
-        <StatCard label="Anomalías" value="12" change="Requieren revisión" icon={Zap} tone="cyan" positive={false} />
+        <StatCard label="Registros procesados" value={recordCount.toLocaleString('es')} change={summary?.file_name || 'Sin archivo cargado'} icon={Activity} tone="blue" />
+        <StatCard label="Calidad de datos" value={quality} change={recordCount > 0 ? 'Registros válidos' : 'Importa un CSV'} icon={ShieldCheck} tone="green" />
+        <StatCard label="Consumo total" value={`${summary?.total_kwh?.toLocaleString('es') ?? 0} kWh`} change="Datos importados" icon={Zap} tone="amber" />
+        <StatCard label="Promedio por registro" value={`${summary?.average_kwh?.toLocaleString('es') ?? 0} kWh`} change="Valor calculado" icon={Clock3} tone="cyan" />
       </div>
       <h2 className="section-label">Flujo de procesamiento</h2>
       <div className="grid grid-3">

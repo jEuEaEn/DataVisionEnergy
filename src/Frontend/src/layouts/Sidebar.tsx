@@ -1,9 +1,10 @@
-import { NavLink } from 'react-router-dom'
+import { NavLink, useNavigate } from 'react-router-dom'
 import {
-  Activity, Bot, ChevronLeft, ChevronRight, Cpu, Database, LayoutDashboard,
+  Activity, Bot, ChevronLeft, ChevronRight, Cpu, Database, LayoutDashboard, LogOut,
   Settings, Sparkles, Zap,
 } from 'lucide-react'
 import type { NavigationItem } from '../interfaces/Navigation'
+import { getSession, signOut } from '../services/auth'
 
 const navigation: NavigationItem[] = [
   { label: 'Dashboard', path: '/', icon: LayoutDashboard },
@@ -21,6 +22,14 @@ interface SidebarProps {
 }
 
 export function Sidebar({ collapsed, onToggle }: SidebarProps) {
+  const navigate = useNavigate()
+  const user = getSession()
+
+  async function handleLogout() {
+    await signOut()
+    navigate('/login', { replace: true })
+  }
+
   return (
     <aside className={`sidebar ${collapsed ? 'is-collapsed' : ''}`}>
       <div className="brand">
@@ -40,7 +49,10 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
       </nav>
       <div className="sidebar-footer">
         <span className="avatar">JD</span>
-        <div className="sidebar-footer-copy"><strong>Jordan Davis</strong>Administrador</div>
+        <div className="sidebar-footer-copy"><strong>{user?.name ?? 'Usuario'}</strong>{user?.role ?? 'Usuario'}</div>
+        <button type="button" className="icon-button" onClick={handleLogout} aria-label="Cerrar sesión" title="Cerrar sesión">
+          <LogOut size={16} />
+        </button>
         <button type="button" className="icon-button" onClick={onToggle} aria-label={collapsed ? 'Expandir menú' : 'Contraer menú'}>
           {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
         </button>

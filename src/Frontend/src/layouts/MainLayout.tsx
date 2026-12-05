@@ -3,6 +3,7 @@ import { useSidebar } from '../hooks/useSidebar'
 import { useTheme } from '../hooks/useTheme'
 import { Header } from './Header'
 import { Sidebar } from './Sidebar'
+import { AssistantBubble } from '../components/AssistantBubble'
 
 export function MainLayout() {
   const { collapsed, toggle } = useSidebar()
@@ -14,6 +15,7 @@ export function MainLayout() {
         <Header onSidebarToggle={toggle} theme={theme} onThemeToggle={toggleTheme} />
         <main className="page-content"><Outlet /></main>
       </div>
+      <AssistantBubble sidebarCollapsed={collapsed} />
     </div>
   )
 }
